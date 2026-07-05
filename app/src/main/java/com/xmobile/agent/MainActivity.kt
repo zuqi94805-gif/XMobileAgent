@@ -10,10 +10,14 @@ import androidx.lifecycle.lifecycleScope
 import com.xmobile.agent.agent.AgentOrchestrator
 import com.xmobile.agent.capture.ScreenCaptureManager
 import com.xmobile.agent.databinding.ActivityMainBinding
+import com.xmobile.agent.ocr.OcrEngine
+import com.xmobile.agent.planner.LocalLlmPlanner
 import com.xmobile.agent.util.AgentExecutionNotifier
 import com.xmobile.agent.util.PermissionHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -25,6 +29,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var captureManager: ScreenCaptureManager
     private var projectionLauncher: androidx.activity.result.ActivityResultLauncher<android.content.Intent>? = null
     private lateinit var executionNotifier: AgentExecutionNotifier
+
+    /** 复用规划器，避免每次任务重复加载模型 */
+    private val llmPlanner = LocalLlmPlanner(this)
+    private val preloadOcr = OcrEngine(this)
+    @Volatile private var preloaded = false
+    private val preloadMutex = Mutex()
 
     private val logBuffer = StringBuilder()
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
@@ -64,6 +74,12 @@ class MainActivity : AppCompatActivity() {
 
         setupButtons()
         appendLog("XMobileAgent 就绪 — 无 Root / 无无障碍 / 纯本地离线")
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        llmPlanner.release()
+        preloadOcr.release()
     }
 
     private fun setupButtons() {
@@ -114,10 +130,14 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
+                // 确保预加载完成
+                if (!preloaded) preloadEngines()
+
                 val orchestrator = AgentOrchestrator(
                     context = this@MainActivity,
                     adbHost = host,
                     adbPort = port,
+                    planner = llmPlanner,
                     executionNotifier = executionNotifier,
                     onLog = { msg -> runOnUiThread { appendLog(msg) } },
                     onBeforeExecute = {
@@ -149,6 +169,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** 录屏授权后立即后台预加载 OCR + LLM + 预热 */
     private fun onCaptureStarted() {
         binding.btnStartCapture.isEnabled = false
         binding.btnStopCapture.isEnabled = true
@@ -161,7 +182,24 @@ class MainActivity : AppCompatActivity() {
                 binding.ivPreview.setImageBitmap(bitmap)
                 appendLog("预览帧: ${bitmap.width}x${bitmap.height}")
             }
+            preloadEngines()
         }
+    }
+
+    private suspend fun preloadEngines() = preloadMutex.withLock {
+        if (preloaded) return
+        appendLog("后台预加载 OCR + LLM…")
+        val ocrOk = preloadOcr.initialize()
+        val llmOk = llmPlanner.initialize()
+        if (llmOk) llmPlanner.warmup()
+        preloaded = ocrOk
+        appendLog(
+            when {
+                ocrOk && llmOk -> "预加载完成 ✓（OCR + LLM 已预热）"
+                ocrOk -> "预加载完成（OCR 就绪，LLM 不可用）"
+                else -> "预加载部分失败，首次任务可能较慢"
+            }
+        )
     }
 
     private fun appendLog(msg: String) {

@@ -5,11 +5,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 解析 LLM 输出的 JSON 动作计划。
+ * 解析 LLM 输出的 JSON 动作计划，并提供 prompt 构建与校验。
  */
 object LlmPlanParser {
 
     private const val TAG = "LlmPlanParser"
+
+    /** 不应作为 App 名的 UI 关键字 */
+    private val INVALID_APP_NAMES = setOf(
+        "登录", "注册", "搜索", "确定", "取消", "允许", "同意", "返回", "设置", "首页"
+    )
 
     fun parse(instruction: String, raw: String): ActionPlan? {
         val jsonText = extractJson(raw) ?: run {
@@ -39,6 +44,90 @@ object LlmPlanParser {
         }
     }
 
+    /**
+     * 校验计划是否符合指令语义。返回 null 表示通过，否则为错误描述。
+     */
+    fun validate(instruction: String, plan: ActionPlan): String? {
+        if (plan.actions.isEmpty()) return "步骤为空"
+
+        val normalized = instruction.replace(" ", "")
+
+        if (normalized.contains("打开") && !normalized.contains("点击")) {
+            val first = plan.actions.firstOrNull()
+            if (first?.type != ActionType.LAUNCH_APP) {
+                return "指令含「打开」，第一步应为 LAUNCH_APP"
+            }
+        }
+
+        if (normalized.contains("点击") && !normalized.contains("打开")) {
+            if (plan.actions.any { it.type == ActionType.LAUNCH_APP }) {
+                return "指令为「点击」，不应使用 LAUNCH_APP"
+            }
+        }
+
+        if (normalized.contains("搜索")) {
+            if (plan.actions.none { it.type == ActionType.INPUT_TEXT }) {
+                return "指令含「搜索」，应包含 INPUT_TEXT"
+            }
+        }
+
+        for (action in plan.actions) {
+            if (action.type == ActionType.LAUNCH_APP) {
+                val app = action.appName ?: return "LAUNCH_APP 缺少 app_name"
+                if (INVALID_APP_NAMES.any { app.contains(it) }) {
+                    return "「$app」不是 App 名，应用 TAP_OCR"
+                }
+            }
+            if (action.type == ActionType.TAP_OCR) {
+                val kw = action.keyword ?: return "TAP_OCR 缺少 keyword"
+                if (kw.length > 12 && normalized.contains("打开")) {
+                    return "TAP_OCR keyword「$kw」过长，打开 App 应用 LAUNCH_APP"
+                }
+            }
+        }
+
+        return null
+    }
+
+    fun buildPrompt(instruction: String, context: PlanningContext = PlanningContext.EMPTY): String {
+        val userContent = buildString {
+            append("输出JSON。打开=LAUNCH_APP,点击=TAP_OCR,搜索=TAP_OCR+INPUT_TEXT,短名勿混(百度≠百度地图)")
+            append(context.toPromptSnippet())
+            append("\n任务:")
+            append(instruction)
+        }
+        return chatTemplate(userContent)
+    }
+
+    fun buildWarmupPrompt(): String = chatTemplate("输出JSON:{\"steps\":[]}")
+
+    fun buildRetryPrompt(
+        instruction: String,
+        badOutput: String,
+        error: String,
+        context: PlanningContext = PlanningContext.EMPTY
+    ): String {
+        val userContent = "修正JSON。错:$error\n${context.toPromptSnippet()}\n任务:$instruction"
+        return chatTemplate(userContent)
+    }
+
+    fun buildReplanPrompt(
+        instruction: String,
+        completedDescriptions: List<String>,
+        error: String,
+        context: PlanningContext
+    ): String {
+        val done = completedDescriptions.takeLast(3).joinToString("→")
+        val userContent = "剩余步骤JSON。任务:$instruction 已完成:$done 失败:$error${context.toPromptSnippet()}"
+        return chatTemplate(userContent)
+    }
+
+    private fun chatTemplate(userContent: String): String {
+        return "<|im_start|>system\nJSON only\n" +
+            "<|im_start|>user\n$userContent\n" +
+            "<|im_start|>assistant\n"
+    }
+
     private fun parseStep(step: JSONObject): AgentAction? {
         val typeStr = step.optString("type", "").uppercase()
         val type = runCatching { ActionType.valueOf(typeStr) }.getOrNull() ?: run {
@@ -47,7 +136,6 @@ object LlmPlanParser {
         }
 
         val params = mutableMapOf<String, String>()
-        step.optString("description", "").takeIf { it.isNotBlank() }?.let { /* use below */ }
 
         when (type) {
             ActionType.LAUNCH_APP -> {
@@ -118,34 +206,10 @@ object LlmPlanParser {
         }
     }
 
-    /** 从 LLM 输出中提取第一个 JSON 对象 */
     private fun extractJson(raw: String): String? {
         val start = raw.indexOf('{')
         val end = raw.lastIndexOf('}')
         if (start < 0 || end <= start) return null
         return raw.substring(start, end + 1)
-    }
-
-    fun buildPrompt(instruction: String): String {
-        val userContent = """
-将任务拆解为 JSON 步骤，只输出 JSON。
-
-规则：
-1. 「点击XX」= TAP_OCR（点屏幕上的文字），不是 LAUNCH_APP
-2. 「打开XX」= LAUNCH_APP（从桌面找 App 图标）
-3. 「搜索YYY」= 先 TAP_OCR 搜索框/搜索按钮，再 INPUT_TEXT 输入 YYY
-4. 名称区分：「百度」≠「百度地图」；用户说百度时 app_name/keyword 只用「百度」
-5. 不要添加用户未要求的步骤
-
-动作: LAUNCH_APP(app_name), TAP_OCR(keyword), INPUT_TEXT(text), SWIPE(direction), WAIT(wait_ms)
-
-示例1-打开微信: {"steps":[{"type":"LAUNCH_APP","app_name":"微信"},{"type":"TAP_OCR","keyword":"登录"}]}
-示例2-点击百度搜索: {"steps":[{"type":"TAP_OCR","keyword":"百度"},{"type":"WAIT","wait_ms":2000},{"type":"TAP_OCR","keyword":"搜索"},{"type":"INPUT_TEXT","text":"app相关知识"}]}
-
-任务: $instruction
-""".trimIndent()
-        return "<|im_start|>system\n你是 GUI 自动化助手，只输出 JSON。\n" +
-            "<|im_start|>user\n$userContent\n" +
-            "<|im_start|>assistant\n"
     }
 }

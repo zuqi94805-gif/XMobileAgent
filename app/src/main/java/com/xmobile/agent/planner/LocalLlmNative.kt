@@ -49,7 +49,13 @@ object LocalLlmNative {
         nativeRelease(handle)
     }
 
+    fun warmup(handle: Long) {
+        if (!ensureLoaded() || handle == 0L) return
+        nativeWarmup(handle)
+    }
+
     private external fun nativeInit(modelPath: String, nThreads: Int): Long
     private external fun nativeInfer(handle: Long, prompt: String, maxTokens: Int): String
+    private external fun nativeWarmup(handle: Long)
     private external fun nativeRelease(handle: Long)
 }

@@ -31,19 +31,43 @@ class ActionExecutor(
             "alipay" to listOf("支付宝", "Alipay"),
             "淘宝" to listOf("淘宝", "Taobao"),
             "taobao" to listOf("淘宝", "Taobao"),
-            "抖音" to listOf("抖音", "TikTok"),
+            "抖音" to listOf("抖音", "TikTok", "Douyin"),
+            "douyin" to listOf("抖音", "TikTok"),
             "设置" to listOf("设置", "Settings"),
             "settings" to listOf("设置", "Settings"),
             "浏览器" to listOf("浏览器", "Chrome", "Internet"),
             "chrome" to listOf("Chrome", "浏览器"),
             "百度" to listOf("百度", "Baidu"),
-            "baidu" to listOf("百度", "Baidu")
+            "baidu" to listOf("百度", "Baidu"),
+            "京东" to listOf("京东", "JD"),
+            "美团" to listOf("美团", "Meituan"),
+            "拼多多" to listOf("拼多多", "Pinduoduo"),
+            "qq" to listOf("QQ"),
+            "微博" to listOf("微博", "Weibo"),
+            "weibo" to listOf("微博", "Weibo"),
+            "小红书" to listOf("小红书", "RED"),
+            "bilibili" to listOf("哔哩哔哩", "Bilibili", "B站"),
+            "哔哩" to listOf("哔哩哔哩", "Bilibili"),
+            "网易云" to listOf("网易云音乐", "NetEase Cloud Music"),
+            "地图" to listOf("地图", "Maps", "高德地图", "百度地图"),
+            "相机" to listOf("相机", "Camera"),
+            "相册" to listOf("相册", "Gallery", "图库"),
+            "日历" to listOf("日历", "Calendar"),
+            "时钟" to listOf("时钟", "Clock", "闹钟"),
+            "邮件" to listOf("邮件", "Email", "Gmail", "邮箱"),
+            "音乐" to listOf("音乐", "Music")
         )
 
-        /** 与 APP_SEARCH_ALIASES 配合：找短名时排除的长名 */
         val APP_SEARCH_EXCLUDES = mapOf(
-            "百度" to listOf("百度地图", "百度网盘", "百度贴吧"),
-            "baidu" to listOf("百度地图", "百度网盘", "Baidu Map")
+            "百度" to listOf("百度地图", "百度网盘", "百度贴吧", "百度翻译"),
+            "baidu" to listOf("百度地图", "百度网盘", "Baidu Map"),
+            "阿里" to listOf("阿里云", "支付宝"),
+            "腾讯" to listOf("腾讯视频", "腾讯会议", "腾讯地图"),
+            "字节" to listOf("抖音", "今日头条"),
+            "华为" to listOf("华为商城", "华为运动健康"),
+            "小米" to listOf("小米商城", "小米运动"),
+            "微信" to listOf("微信支付"),
+            "地图" to listOf("百度地图", "腾讯地图", "高德地图")
         )
     }
 

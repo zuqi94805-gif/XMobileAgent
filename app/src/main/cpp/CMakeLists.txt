@@ -28,6 +28,10 @@ if(EXISTS "${LLAMA_CPP_DIR}/CMakeLists.txt")
 
     add_library(LlmNative SHARED llm/llm_native.cpp)
     target_include_directories(LlmNative PRIVATE ${LLAMA_CPP_DIR}/include)
+    target_compile_options(LlmNative PRIVATE
+        -O3
+        -march=armv8-a+fp+simd
+    )
     target_link_libraries(LlmNative llama ${log-lib})
 else()
     message(WARNING "llama.cpp not found at ${LLAMA_CPP_DIR}. Run: bash scripts/setup_llama.sh")
