@@ -1,0 +1,1 @@
+# XMobileAgent ProGuard rules

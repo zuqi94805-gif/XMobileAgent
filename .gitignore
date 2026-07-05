@@ -1,0 +1,28 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+app/build
+*.apk
+*.ap_
+*.dex
+
+# 第三方原生依赖（运行 scripts/download_deps.sh / setup_llama.sh 获取）
+OpenCV/
+app/src/main/cpp/llama.cpp/
+app/src/main/cpp/paddle/lib/
+app/src/main/cpp/paddle/include/
+app/src/main/jniLibs/
+app/src/main/assets/models/*.nb
+app/src/main/assets/models/ppocr_keys.txt
+!app/src/main/assets/models/README.md
+
+# LLM 模型与 ADB 密钥（运行时推送到设备）
+*.gguf
+**/adbkey
+**/adbkey.pub
